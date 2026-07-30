@@ -1,7 +1,7 @@
 import argparse
 import subprocess
 from strands import Agent, tool
-from strands.models.ollama import OllamaModel
+from strands.models.openai import OpenAIModel
 from strands_tools import calculator
 
 @tool
@@ -32,8 +32,12 @@ def main():
 
     print("Iniciando agente con el modelo qwen2.5-coder:7b...\n")
     
-    # 1. Configurar el modelo local de Ollama
-    llm = OllamaModel(host="http://127.0.0.1:11434", model_id="qwen2.5-coder:7b")
+    # 1. Configurar el modelo local de Ollama usando la compatibilidad OpenAI (mejor soporte para tools)
+    llm = OpenAIModel(
+        api_key="ollama", 
+        base_url="http://127.0.0.1:11434/v1", 
+        model_id="qwen2.5-coder:7b"
+    )
 
     # 2. Crear el agente con herramientas
     agent = Agent(
