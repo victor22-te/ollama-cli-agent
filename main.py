@@ -50,18 +50,47 @@ def main():
     print("Agente: Pensando...\n")
     
     try:
-        # Algunos modelos locales envuelven el tool_call en texto Markdown que Strands no procesa,
-        # o fallan al escapar strings de bash. Usar una función de Python lo soluciona.
         response = agent(args.prompt)
-        print(response)
+        response_str = str(response)
+
+        # Analizar si el modelo devolvió JSON crudo de la herramienta
+        import json
+        import re
+        
+        # Busca el bloque JSON
+        match = re.search(r'\{\s*"name"\s*:\s*"create_python_project".*?\}', response_str, re.DOTALL)
+        
+        if match:
+            # Imprime el texto previo si existe
+            text_part = response_str.split("{")[0].strip()
+            if text_part:
+                print(text_part)
+                
+            try:
+                tool_data = json.loads(match.group(0))
+                args_dict = tool_data.get("arguments", {})
+                
+                # Extrae argumentos
+                folder = args_dict.get("folder_name", "")
+                file_n = args_dict.get("file_name", "")
+                code = args_dict.get("code", "")
+                
+                print(f"\n🛠️  [El modelo intentó usar una herramienta]")
+                print(f"Llamando a: create_python_project('{folder}', '{file_n}', ...)")
+                
+                # Ejecutar la herramienta manualmente
+                resultado = create_python_project(folder, file_n, code)
+                print(f"\n✅ Resultado del sistema:\n{resultado}")
+                
+            except Exception as e_json:
+                print(f"\n[INFO] El JSON del modelo fue inválido: {e_json}")
+                print(response_str)
+        else:
+            # Si no hay herramienta, imprimir la respuesta normal
+            print(response_str)
             
     except Exception as e:
         print(f"\nError al ejecutar el agente: {e}")
-        # Ayuda si el SDK de strands falla por JSON mal formado
-        error_msg = str(e)
-        if "escape" in error_msg.lower() or "json" in error_msg.lower():
-            print("\n[INFO] El modelo generó un JSON mal formado que el SDK no pudo leer.")
-            print("Intenta reformular el prompt para que sea más simple.")
 
 if __name__ == "__main__":
     main()
