@@ -50,8 +50,35 @@ def main():
     print("Agente: Pensando...\n")
     
     try:
+        import re
+        import json
+        
         response = agent(args.prompt)
-        print(response)
+        response_str = str(response)
+        
+        # Limpiar salida si el modelo la repite o escupe JSON crudo
+        if "{" in response_str:
+            # Imprimir solo texto antes del JSON si lo hay
+            text_part = response_str.split("{")[0].strip()
+            if text_part:
+                print(text_part)
+                
+            # Buscar el JSON de la herramienta
+            match = re.search(r'\{\s*"name"\s*:\s*"custom_shell".*?\}', response_str, re.DOTALL)
+            if match:
+                tool_data = json.loads(match.group(0))
+                cmd = tool_data["arguments"].get("command", "")
+                print(f"\n🛠️  [El modelo intentó usar una herramienta]")
+                print(f"Ejecutando comando: {cmd}")
+                
+                # Ejecutar la herramienta manualmente
+                resultado = custom_shell(cmd)
+                print(f"\n✅ Resultado del sistema:\n{resultado}")
+            else:
+                print(response_str)
+        else:
+            print(response_str)
+            
     except Exception as e:
         print(f"\nError al ejecutar el agente: {e}")
 
