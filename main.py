@@ -34,11 +34,10 @@ def main():
     print("Iniciando agente con el modelo qwen2.5-coder:7b...\n")
     
     # 1. Configurar el modelo local de Ollama usando la compatibilidad OpenAI
-    llm = OpenAIModel(
-        api_key="ollama", 
-        base_url="http://127.0.0.1:11434/v1", 
-        model_id="qwen2.5-coder:7b"
-    )
+    os.environ["OPENAI_API_KEY"] = "ollama"
+    os.environ["OPENAI_BASE_URL"] = "http://127.0.0.1:11434/v1"
+    
+    llm = OpenAIModel(model_id="qwen2.5-coder:7b")
 
     # 2. Crear el agente con nuestra nueva herramienta segura
     agent = Agent(
