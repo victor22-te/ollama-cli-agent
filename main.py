@@ -1,6 +1,55 @@
-def main():
-    print("Hello from mi-primer-agente!")
+import argparse
+import subprocess
+from strands import Agent, tool
+from strands.models.ollama import OllamaModel
+from strands_tools import calculator
 
+@tool
+def custom_shell(command: str) -> str:
+    """
+    Ejecuta un comando de terminal (PowerShell o CMD) en Windows.
+    Útil para crear carpetas, mover archivos o listar directorios.
+    """
+    try:
+        result = subprocess.run(command, shell=True, capture_output=True, text=True)
+        if result.returncode == 0:
+            return result.stdout
+        else:
+            return f"Error ({result.returncode}): {result.stderr}"
+    except Exception as e:
+        return f"Error de ejecución: {str(e)}"
+
+def main():
+    parser = argparse.ArgumentParser(description="Mi Primer Agente CLI")
+    parser.add_argument(
+        "prompt", 
+        type=str, 
+        nargs="?", 
+        help="El prompt para el agente", 
+        default="Hola, preséntate brevemente y dime qué puedes hacer."
+    )
+    args = parser.parse_args()
+
+    print("Iniciando agente con el modelo qwen2.5-coder:7b...\n")
+    
+    # 1. Configurar el modelo local de Ollama
+    llm = OllamaModel(host="http://127.0.0.1:11434", model_id="qwen2.5-coder:7b")
+
+    # 2. Crear el agente con herramientas
+    agent = Agent(
+        model=llm,
+        tools=[calculator, custom_shell]
+    )
+
+    # 3. Ejecutar el agente
+    print(f"Usuario: {args.prompt}")
+    print("Agente: Pensando...\n")
+    
+    try:
+        response = agent(args.prompt)
+        print(response)
+    except Exception as e:
+        print(f"\nError al ejecutar el agente: {e}")
 
 if __name__ == "__main__":
     main()
