@@ -57,8 +57,8 @@ def main():
         import json
         import re
         
-        # Busca el bloque JSON
-        match = re.search(r'\{\s*"name"\s*:\s*"create_python_project".*?\}', response_str, re.DOTALL)
+        # Busca el bloque JSON (asegurándonos de agarrar la llave de cierre final)
+        match = re.search(r'\{\s*"name"\s*:\s*"create_python_project".*?\}\s*\}', response_str, re.DOTALL)
         
         if match:
             # Imprime el texto previo si existe
