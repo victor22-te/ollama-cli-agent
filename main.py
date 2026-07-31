@@ -43,6 +43,20 @@ def create_folder(folder_path: str) -> str:
     except Exception as e:
         return f"Error al crear carpeta: {str(e)}"
 
+@tool
+def read_file(file_path: str) -> str:
+    """
+    Lee y devuelve el contenido de un archivo en la ruta especificada.
+    Útil para inspeccionar código o archivos.
+    """
+    try:
+        file_path = os.path.expanduser(file_path)
+        file_path = os.path.abspath(file_path)
+        with open(file_path, "r", encoding="utf-8") as f:
+            return f.read()
+    except Exception as e:
+        return f"Error al leer el archivo: {str(e)}"
+
 def main():
     parser = argparse.ArgumentParser(description="Mi Primer Agente CLI")
     parser.add_argument(
@@ -73,13 +87,13 @@ def main():
         f"DEBES usar la ruta absoluta exacta: {desktop}\\<nombre>. "
         f"Si pide crear un archivo DENTRO de una carpeta en el escritorio, la ruta DEBE ser completa: {desktop}\\<carpeta>\\<archivo>. "
         f"Si no se especifica una ruta distinta, usa el directorio actual. "
-        f"Usa las herramientas write_python_file y create_folder según se necesite."
+        f"Usa las herramientas write_python_file, create_folder y read_file según se necesite."
     )
     
     agent = Agent(
         model=llm,
         system_prompt=system_prompt,
-        tools=[write_python_file, create_folder]
+        tools=[write_python_file, create_folder, read_file]
     )
 
     # 3. Ejecutar el agente en bucle
@@ -118,7 +132,7 @@ def main():
             import re
             
             # Buscar todas las posibles llamadas a herramientas
-            pattern = re.compile(r'\{\s*"name"\s*:\s*"(write_python_file|create_folder)"')
+            pattern = re.compile(r'\{\s*"name"\s*:\s*"(write_python_file|create_folder|read_file)"')
             found_any = False
             
             for match in pattern.finditer(response_str):
@@ -149,6 +163,21 @@ def main():
                         print(f"\n🛠️  [Herramienta] Llamando a: create_folder('{folder_path}')")
                         resultado = create_folder(folder_path)
                         print(f"\n✅ Resultado:\n{resultado}")
+
+                    elif tool_name_matched == "read_file":
+                        file_path = args_dict.get("file_path", "")
+                        print(f"\n🛠️  [Herramienta] Llamando a: read_file('{file_path}')")
+                        resultado = read_file(file_path)
+                        
+                        if "Error" in resultado:
+                            print(f"\n❌ Error al leer: {resultado}")
+                        else:
+                            print(f"\n✅ Archivo leído exitosamente ({len(resultado)} caracteres).")
+                            print("Agente: Analizando el archivo...\n")
+                            # Realimentar al agente con el contenido del archivo para que genere sugerencias
+                            feedback_prompt = f"He usado read_file en '{file_path}'. Aquí está el contenido del archivo:\n```\n{resultado}\n```\nPor favor, responde a la solicitud original del usuario basándote en este código."
+                            second_response = agent(feedback_prompt)
+                            print(str(second_response))
                         
                 except Exception as e_json:
                     print(f"\n[INFO] Error decodificando el JSON de la herramienta: {e_json}")
