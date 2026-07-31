@@ -6,19 +6,42 @@ from strands import Agent, tool
 from strands.models.openai import OpenAIModel
 
 @tool
-def create_python_project(folder_name: str, file_name: str, code: str) -> str:
+def write_python_file(file_path: str, code: str) -> str:
     """
-    Crea una carpeta y un archivo de script dentro de ella con el código proporcionado.
-    Útil para crear proyectos o scripts de Python.
+    Crea o sobrescribe un archivo en la ruta especificada con el código proporcionado.
+    Si la ruta contiene carpetas que no existen, se crearán automáticamente.
+    IMPORTANTE: Si el usuario solo pide un archivo sin carpeta, proporciona solo el nombre (ej. 'script.py') o una ruta absoluta.
+    Para rutas fuera del directorio actual, utiliza rutas absolutas basándote en la información del sistema.
     """
     try:
-        os.makedirs(folder_name, exist_ok=True)
-        file_path = os.path.join(folder_name, file_name)
+        # Resolver ruta (expandir ~ si el LLM la usa y convertir a absoluta)
+        file_path = os.path.expanduser(file_path)
+        file_path = os.path.abspath(file_path)
+        
+        folder = os.path.dirname(file_path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+            
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(code)
-        return f"¡Éxito! Carpeta '{folder_name}' y archivo '{file_name}' creados."
+        return f"¡Éxito! Archivo guardado en '{file_path}'."
     except Exception as e:
         return f"Error de ejecución: {str(e)}"
+
+@tool
+def create_folder(folder_path: str) -> str:
+    """
+    Crea una nueva carpeta en la ruta especificada.
+    Si se trata de una ruta relativa, se crea en el directorio actual.
+    Para rutas fuera del directorio actual, utiliza rutas absolutas.
+    """
+    try:
+        folder_path = os.path.expanduser(folder_path)
+        folder_path = os.path.abspath(folder_path)
+        os.makedirs(folder_path, exist_ok=True)
+        return f"¡Éxito! Carpeta '{folder_path}' creada."
+    except Exception as e:
+        return f"Error al crear carpeta: {str(e)}"
 
 def main():
     parser = argparse.ArgumentParser(description="Mi Primer Agente CLI")
@@ -40,9 +63,14 @@ def main():
     llm = OpenAIModel(model_id="qwen2.5-coder:7b")
 
     # 2. Crear el agente con nuestra nueva herramienta segura
+    cwd = os.getcwd()
+    home = os.path.expanduser("~")
+    system_prompt = f"Eres un asistente de programación. El directorio actual de trabajo es: {cwd}. El directorio de inicio del usuario es: {home}. Cuando crees archivos, guárdalos en el directorio actual a menos que el usuario especifique otra ruta. Usa las herramientas write_python_file y create_folder según se necesite."
+    
     agent = Agent(
         model=llm,
-        tools=[create_python_project]
+        system_prompt=system_prompt,
+        tools=[write_python_file, create_folder]
     )
 
     # 3. Ejecutar el agente en bucle
@@ -80,36 +108,44 @@ def main():
             import json
             import re
             
-            # Busca el bloque JSON (asegurándonos de agarrar la llave de cierre final)
-            match = re.search(r'\{\s*"name"\s*:\s*"create_python_project".*?\}\s*\}', response_str, re.DOTALL)
+            # Buscar todas las posibles llamadas a herramientas
+            pattern = re.compile(r'\{\s*"name"\s*:\s*"(write_python_file|create_folder)"')
+            found_any = False
             
-            if match:
-                # Imprime el texto previo si existe
-                text_part = response_str.split("{")[0].strip()
-                if text_part:
-                    print(text_part)
+            for match in pattern.finditer(response_str):
+                if not found_any:
+                    # Imprime el texto previo a la primera herramienta
+                    text_part = response_str[:match.start()].strip()
+                    if text_part:
+                        print(text_part)
+                    found_any = True
                     
+                start_idx = match.start()
                 try:
-                    tool_data = json.loads(match.group(0))
+                    # raw_decode extrae un objeto JSON válido desde el índice start_idx
+                    # Esto evita problemas con llaves anidadas en el código C o Python
+                    tool_data, _ = json.JSONDecoder().raw_decode(response_str[start_idx:])
+                    tool_name_matched = tool_data.get("name")
                     args_dict = tool_data.get("arguments", {})
                     
-                    # Extrae argumentos
-                    folder = args_dict.get("folder_name", "")
-                    file_n = args_dict.get("file_name", "")
-                    code = args_dict.get("code", "")
-                    
-                    print(f"\n🛠️  [El modelo intentó usar una herramienta]")
-                    print(f"Llamando a: create_python_project('{folder}', '{file_n}', ...)")
-                    
-                    # Ejecutar la herramienta manualmente
-                    resultado = create_python_project(folder, file_n, code)
-                    print(f"\n✅ Resultado del sistema:\n{resultado}")
-                    
+                    if tool_name_matched == "write_python_file":
+                        file_path = args_dict.get("file_path", "")
+                        code = args_dict.get("code", "")
+                        print(f"\n🛠️  [Herramienta] Llamando a: write_python_file('{file_path}', ...)")
+                        resultado = write_python_file(file_path, code)
+                        print(f"\n✅ Resultado:\n{resultado}")
+                        
+                    elif tool_name_matched == "create_folder":
+                        folder_path = args_dict.get("folder_path", args_dict.get("folder_name", ""))
+                        print(f"\n🛠️  [Herramienta] Llamando a: create_folder('{folder_path}')")
+                        resultado = create_folder(folder_path)
+                        print(f"\n✅ Resultado:\n{resultado}")
+                        
                 except Exception as e_json:
-                    print(f"\n[INFO] El JSON del modelo fue inválido: {e_json}")
-                    print(response_str)
-            else:
-                # Si no hay herramienta, imprimir la respuesta normal
+                    print(f"\n[INFO] Error decodificando el JSON de la herramienta: {e_json}")
+                    
+            if not found_any:
+                # Si no hay ninguna herramienta, imprimir la respuesta normal
                 print(response_str)
                 
         except Exception as e:
