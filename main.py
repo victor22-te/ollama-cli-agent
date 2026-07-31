@@ -45,52 +45,78 @@ def main():
         tools=[create_python_project]
     )
 
-    # 3. Ejecutar el agente
-    print(f"Usuario: {args.prompt}")
-    print("Agente: Pensando...\n")
-    
-    try:
-        response = agent(args.prompt)
-        response_str = str(response)
+    # 3. Ejecutar el agente en bucle
+    prompt_actual = args.prompt
+    if prompt_actual == "Hola, preséntate brevemente y dime qué puedes hacer.":
+        prompt_actual = None # No usar el default si el usuario quiere interactuar
 
-        # Analizar si el modelo devolvió JSON crudo de la herramienta
-        import json
-        import re
-        
-        # Busca el bloque JSON (asegurándonos de agarrar la llave de cierre final)
-        match = re.search(r'\{\s*"name"\s*:\s*"create_python_project".*?\}\s*\}', response_str, re.DOTALL)
-        
-        if match:
-            # Imprime el texto previo si existe
-            text_part = response_str.split("{")[0].strip()
-            if text_part:
-                print(text_part)
-                
+    print("¡Agente listo! Escribe 'salir' o 'exit' para terminar.\n")
+
+    while True:
+        if prompt_actual is None:
             try:
-                tool_data = json.loads(match.group(0))
-                args_dict = tool_data.get("arguments", {})
-                
-                # Extrae argumentos
-                folder = args_dict.get("folder_name", "")
-                file_n = args_dict.get("file_name", "")
-                code = args_dict.get("code", "")
-                
-                print(f"\n🛠️  [El modelo intentó usar una herramienta]")
-                print(f"Llamando a: create_python_project('{folder}', '{file_n}', ...)")
-                
-                # Ejecutar la herramienta manualmente
-                resultado = create_python_project(folder, file_n, code)
-                print(f"\n✅ Resultado del sistema:\n{resultado}")
-                
-            except Exception as e_json:
-                print(f"\n[INFO] El JSON del modelo fue inválido: {e_json}")
-                print(response_str)
-        else:
-            # Si no hay herramienta, imprimir la respuesta normal
-            print(response_str)
+                prompt_actual = input("Usuario: ")
+            except (KeyboardInterrupt, EOFError):
+                print("\n¡Hasta luego!")
+                break
             
-    except Exception as e:
-        print(f"\nError al ejecutar el agente: {e}")
+            if prompt_actual.strip().lower() in ["salir", "exit", "quit"]:
+                print("¡Hasta luego!")
+                break
+            
+            if not prompt_actual.strip():
+                prompt_actual = None
+                continue
+        else:
+            print(f"Usuario: {prompt_actual}")
+
+        print("Agente: Pensando...\n")
+        
+        try:
+            response = agent(prompt_actual)
+            response_str = str(response)
+
+            # Analizar si el modelo devolvió JSON crudo de la herramienta
+            import json
+            import re
+            
+            # Busca el bloque JSON (asegurándonos de agarrar la llave de cierre final)
+            match = re.search(r'\{\s*"name"\s*:\s*"create_python_project".*?\}\s*\}', response_str, re.DOTALL)
+            
+            if match:
+                # Imprime el texto previo si existe
+                text_part = response_str.split("{")[0].strip()
+                if text_part:
+                    print(text_part)
+                    
+                try:
+                    tool_data = json.loads(match.group(0))
+                    args_dict = tool_data.get("arguments", {})
+                    
+                    # Extrae argumentos
+                    folder = args_dict.get("folder_name", "")
+                    file_n = args_dict.get("file_name", "")
+                    code = args_dict.get("code", "")
+                    
+                    print(f"\n🛠️  [El modelo intentó usar una herramienta]")
+                    print(f"Llamando a: create_python_project('{folder}', '{file_n}', ...)")
+                    
+                    # Ejecutar la herramienta manualmente
+                    resultado = create_python_project(folder, file_n, code)
+                    print(f"\n✅ Resultado del sistema:\n{resultado}")
+                    
+                except Exception as e_json:
+                    print(f"\n[INFO] El JSON del modelo fue inválido: {e_json}")
+                    print(response_str)
+            else:
+                # Si no hay herramienta, imprimir la respuesta normal
+                print(response_str)
+                
+        except Exception as e:
+            print(f"\nError al ejecutar el agente: {e}")
+            
+        print("-" * 40)
+        prompt_actual = None
 
 if __name__ == "__main__":
     main()
