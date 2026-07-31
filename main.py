@@ -65,7 +65,16 @@ def main():
     # 2. Crear el agente con nuestra nueva herramienta segura
     cwd = os.getcwd()
     home = os.path.expanduser("~")
-    system_prompt = f"Eres un asistente de programación. El directorio actual de trabajo es: {cwd}. El directorio de inicio del usuario es: {home}. Cuando crees archivos, guárdalos en el directorio actual a menos que el usuario especifique otra ruta. Usa las herramientas write_python_file y create_folder según se necesite."
+    desktop = os.path.join(home, "Desktop")
+    system_prompt = (
+        f"Eres un asistente de programación. El directorio actual es: {cwd}. "
+        f"Tu directorio 'home' es: {home}. "
+        f"IMPORTANTE: Si el usuario pide crear algo en el 'escritorio' o 'desktop', "
+        f"DEBES usar la ruta absoluta exacta: {desktop}\\<nombre>. "
+        f"Si pide crear un archivo DENTRO de una carpeta en el escritorio, la ruta DEBE ser completa: {desktop}\\<carpeta>\\<archivo>. "
+        f"Si no se especifica una ruta distinta, usa el directorio actual. "
+        f"Usa las herramientas write_python_file y create_folder según se necesite."
+    )
     
     agent = Agent(
         model=llm,
